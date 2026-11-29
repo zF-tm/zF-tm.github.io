@@ -1,6 +1,6 @@
 # Signal Notes
 
-A polished, static-first personal knowledge base for computer science notes and cybersecurity writeups. The public site is built with Astro and deploys as plain HTML, CSS, and small client-side scripts. A separate localhost-only admin app manages Markdown, images, and Git publishing.
+A polished, static-first personal knowledge base for computer science notes and cybersecurity writeups. The public site is built with Astro and deploys as plain HTML, CSS, and small client-side scripts. A separate localhost-only admin app manages Markdown, images, downloadable file attachments, and Git publishing.
 
 The production content collections intentionally start empty. The finished empty states are part of the site design.
 
@@ -8,8 +8,8 @@ The production content collections intentionally start empty. The finished empty
 
 - **Public site:** Astro static output in `dist/`; no server, database, credentials, or admin code is shipped.
 - **Content:** versioned category JSON, recursive note-folder JSON, category-scoped note Markdown, and flat writeup Markdown under `src/content/`.
-- **Admin:** Express plus a dependency-light vanilla browser interface. It binds to `127.0.0.1:4322` and writes only to approved content and image directories.
-- **Publishing:** The admin stages content and article images, commits with Git, and pushes the current branch to `origin` using your existing local authentication.
+- **Admin:** Express plus a dependency-light vanilla browser interface. It binds to `127.0.0.1:4322` and writes only to approved content, image, and download directories.
+- **Publishing:** The admin stages content, article images, and file attachments, commits with Git, and pushes the current branch to `origin` using your existing local authentication.
 - **Deployment:** GitHub Actions builds the site and deploys only `dist/` to GitHub Pages.
 
 ## Prerequisites
@@ -117,13 +117,13 @@ SITE_URL=https://your-username.github.io
 3. Use the compact New Note and New Folder buttons. Creation asks only for a name and uses the current category or selected folder as the location.
 4. Paste or type raw Markdown in the full-height editor. It autosaves after a short pause; `Ctrl/Cmd + S` saves immediately. Edit, Split, and Preview modes are available above the editor.
 5. Organize the tree with drag-and-drop. The item menu also provides keyboard-accessible **Move up**, **Move down**, and **Move…** actions. A folder selected when you create another folder becomes its parent.
-6. Click a note title to rename it. The note slug, Markdown filename, image location, and generated URL update together while its Markdown body is preserved.
+6. Click a note title to rename it. The note slug, Markdown filename, image and attachment locations, and generated URL update together while its Markdown body is preserved.
 7. Use the settings button only when you need optional metadata such as description, tags, slug, date, or public visibility. The editor itself always shows only the Markdown body.
-8. Use **Import Markdown** or **Add Image** from the compact editor toolbar. Images are validated, stored in the correct static image folder, and inserted as Markdown.
+8. Use **Import Markdown**, **Add Image**, or **Attach Download** from the compact editor toolbar. Images are validated, stored in the correct static image folder, and inserted as Markdown. Attachments are stored beside the article and inserted as a link that the build turns into a download box (see [File attachments](#file-attachments)).
 9. Switch to **Writeups** for the separate flat writeup list and the same raw Markdown editor. New writeups ask for the category and comma-separated tags used by public filters; platform and difficulty remain optional settings.
 10. Start or refresh `npm run dev`. Content marked visible appears automatically; hidden content remains out of public lists, routes, and search.
 
-Existing articles appear in the admin library. Editing preserves the file. Changing the slug renames the Markdown file and its image directory. Delete requires confirmation and removes the Markdown file; its image directory is deliberately retained to avoid accidental image loss.
+Existing articles appear in the admin library. Editing preserves the file. Changing the slug renames the Markdown file and its image and attachment directories. Delete requires confirmation and removes the Markdown file; its image and attachment directories are deliberately retained to avoid accidental data loss.
 
 ### Content filesystem
 
@@ -134,11 +134,13 @@ src/content/notes/<category-slug>/<storage-key>.md
 src/content/writeups/<slug>.md
 public/images/notes/<category-slug>/<storage-key>/<image>
 public/images/writeups/<slug>/<image>
+public/downloads/notes/<category-slug>/<storage-key>/<attachment>
+public/downloads/writeups/<slug>/<attachment>
 ```
 
-Each note has exactly one category, an optional folder, and an explicit order in frontmatter. Folder metadata stores `parent` recursively, so a URL such as `/notes/wifi/attacks/wps/pixie-dust/` is generated entirely at build time. Markdown stays in its category directory; moving between folders updates metadata and the generated URL without a risky physical rewrite. Moving between categories still moves the Markdown and images.
+Each note has exactly one category, an optional folder, and an explicit order in frontmatter. Folder metadata stores `parent` recursively, so a URL such as `/notes/wifi/attacks/wps/pixie-dust/` is generated entirely at build time. Markdown stays in its category directory; moving between folders updates metadata and the generated URL without a risky physical rewrite. Moving between categories still moves the Markdown, images, and attachments.
 
-Category and folder slugs are read-only after creation because they define published URLs. Note slugs are unique among siblings, so different folders may each contain a note such as `overview`; an internal storage key prevents file and image collisions without appearing in the public URL. Names, descriptions, parents, and order remain editable. The admin prevents cycles, missing parents, sibling slug collisions, and accidental overwrites. Deleting a nonempty folder requires explicitly moving its direct notes and child folders to the parent. Categories cannot be deleted while notes or folders remain.
+Category and folder slugs are read-only after creation because they define published URLs. Note slugs are unique among siblings, so different folders may each contain a note such as `overview`; an internal storage key prevents file, image, and attachment collisions without appearing in the public URL. Names, descriptions, parents, and order remain editable. The admin prevents cycles, missing parents, sibling slug collisions, and accidental overwrites. Deleting a nonempty folder requires explicitly moving its direct notes and child folders to the parent. Categories cannot be deleted while notes or folders remain.
 
 Note frontmatter supports `title`, `description`, `date`, `category`, `folder`, `order`, `tags`, `slug`, and `published`. `folder: null` places a note at the category root. Writeups continue to support free-text `category`, `platform`, and `difficulty` without adopting the Notes hierarchy.
 
@@ -162,6 +164,31 @@ published: true
 
 Markdown supports tables, task lists, footnotes supported by Astro, fenced code with syntax highlighting, heading anchors, images, links, blockquotes, and inline code. Public code blocks receive a copy button.
 
+## File attachments
+
+Readers can download files you attach to a note or writeup. **Attach Download** in the editor toolbar uploads the file, stores it under `public/downloads/`, and inserts an ordinary Markdown link at the cursor:
+
+```markdown
+[Handshake Capture.pcap](/downloads/notes/wifi/airodump-ng/handshake-capture.pcap)
+```
+
+A paragraph that holds nothing but a link to `/downloads/…` is rendered as a download box naming the file, its kind, and its size, with a download button. The size is read from the file while the site is built, so it is never stated by hand. A link to `/downloads/…` written inside a sentence stays an ordinary link, which is useful when the box would interrupt the prose.
+
+Add a Markdown link title to show a line of explanation inside the box:
+
+```markdown
+[Handshake Capture.pcap](/downloads/notes/wifi/airodump-ng/handshake-capture.pcap "Four-way handshake from the lab AP")
+```
+
+Because the link is plain Markdown, you can move it anywhere in the body, duplicate it, or write it yourself for a file you added to `public/downloads/` by hand. The build prints a warning for an attachment link with no file behind it, and its box then omits the size rather than failing the build.
+
+Notes on the upload itself:
+
+- Attachments may be up to 25 MB. Larger files belong in a release asset or object storage rather than the repository, which GitHub keeps forever.
+- File names are normalized the same way slugs are, and a repeated name is kept rather than overwritten. The link text keeps the original file name, so the box shows `Handshake Capture.pcap` while the stored file is `handshake-capture.pcap`.
+- `.html`, `.svg`, `.js`, `.xml`, and similar extensions are refused. GitHub Pages serves every file in the repository from your own origin and cannot send a download header, so such a file would become a live page, and runnable script, on your site rather than a download. Put it in a `.zip` and attach that.
+- Deleting an article keeps its attachment folder. Remove the folder under `public/downloads/` yourself when you want the files gone.
+
 ## Publish changes from the admin
 
 Click **Publish changes** in the admin top bar. The review dialog shows the current branch, `origin`, and changed files. Enter a commit message and choose **Publish**.
@@ -174,6 +201,8 @@ The server uses argument-array process calls rather than shell strings. It stage
 - `src/content/writeups/`
 - `public/images/notes/`
 - `public/images/writeups/`
+- `public/downloads/notes/`
+- `public/downloads/writeups/`
 
 It does not force-push, pull, merge, or resolve conflicts. Unrelated repository edits remain unstaged. A successful push triggers the Pages workflow.
 
